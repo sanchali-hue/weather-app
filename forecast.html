@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AETHER — Forecast & Analytics</title>
+  <meta name="description" content="7-day weather forecast, detailed analytics, temperature trends and precipitation for any city." />
+  <link rel="stylesheet" href="shared.css" />
+  <script src="config.js"></script>
+  <style>
+    /* FORECAST PAGE */
+    .forecast-hero {
+      padding: 52px 0 40px;
+      border-bottom: 1px solid var(--border);
+    }
+    .forecast-hero-inner {
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; flex-wrap: wrap;
+    }
+    .fh-temp { font-family: var(--font-display); font-size: clamp(60px,10vw,96px); font-weight:400; line-height:1; letter-spacing:-0.04em; color: var(--text-primary); }
+    .fh-temp span { color: var(--cond-color, var(--gold)); font-size:0.5em; vertical-align: super; }
+    .fh-loc { font-size:1.1rem; font-weight:600; margin-bottom:8px; }
+    .fh-cond { font-size:0.9rem; color: var(--text-secondary); }
+    .fh-right { display:flex; gap:10px; flex-wrap:wrap; }
+    .fh-chip { padding:10px 18px; background:var(--surface-1); border:1px solid var(--border); border-radius:var(--r-md); text-align:center; }
+    .fh-chip-label { font-size:0.65rem; text-transform:uppercase; letter-spacing:0.1em; color:var(--text-muted); margin-bottom:4px; }
+    .fh-chip-val { font-weight:700; font-size:1rem; }
+
+    /* 7-DAY GRID */
+    .forecast-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:12px; }
+    @media(max-width:1100px){ .forecast-grid{ grid-template-columns:repeat(4,1fr); } }
+    @media(max-width:600px){ .forecast-grid{ grid-template-columns:repeat(2,1fr); } }
+
+    .fc-card {
+      background:var(--surface-1); border:1px solid var(--border); border-radius:var(--r-lg);
+      padding:20px 14px; text-align:center; cursor:default;
+      transition: all 0.25s var(--ease); position:relative; overflow:hidden;
+    }
+    .fc-card.today { border-color: rgba(232,197,71,0.3); background:var(--surface-2); }
+    .fc-card.today::before { content:''; position:absolute; top:0;left:0;right:0; height:2px; background:var(--gold); }
+    .fc-card:hover { transform:translateY(-4px); border-color:var(--border-hover); box-shadow:var(--shadow-md); }
+    .fc-day { font-size:0.7rem; font-weight:700; letter-spacing:0.1em; text-transform:uppercase; color:var(--text-muted); margin-bottom:12px; }
+    .fc-icon { font-size:2.2rem; display:block; margin-bottom:10px; }
+    .fc-hi { font-size:1.15rem; font-weight:700; }
+    .fc-lo { font-size:0.85rem; color:var(--text-muted); margin-top:2px; }
+    .fc-bar { height:4px; background:var(--surface-3); border-radius:2px; margin:10px 0; overflow:hidden; }
+    .fc-bar-fill { height:100%; border-radius:2px; background:linear-gradient(90deg,var(--sky),var(--amber)); }
+    .fc-detail { font-size:0.68rem; color:var(--text-muted); margin-top:4px; }
+
+    /* ANALYTICS */
+    .metrics-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+    @media(max-width:1100px){ .metrics-grid{ grid-template-columns:repeat(2,1fr); } }
+    @media(max-width:600px){ .metrics-grid{ grid-template-columns:1fr; } }
+
+    .metric-tile {
+      background:var(--surface-1); border:1px solid var(--border); border-radius:var(--r-lg); padding:20px;
+      transition:all 0.2s var(--ease);
+    }
+    .metric-tile:hover { border-color:var(--border-hover); transform:translateY(-2px); }
+    .mt-icon { font-size:1.5rem; margin-bottom:8px; display:block; }
+    .mt-label { font-size:0.68rem; text-transform:uppercase; letter-spacing:0.12em; color:var(--text-muted); margin-bottom:6px; }
+    .mt-val { font-size:1.3rem; font-weight:700; margin-bottom:12px; }
+    .mt-bar { height:5px; background:var(--surface-3); border-radius:3px; overflow:hidden; }
+    .mt-bar-fill { height:100%; border-radius:3px; transition:width 1.2s var(--spring); }
+
+    /* CHARTS */
+    .charts-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+    @media(max-width:1100px){ .charts-grid{ grid-template-columns:1fr; } }
+    .chart-tile { background:var(--surface-1); border:1px solid var(--border); border-radius:var(--r-lg); padding:22px; }
+    .chart-tile h4 { font-size:0.82rem; font-weight:600; color:var(--text-secondary); margin-bottom:16px; text-transform:uppercase; letter-spacing:0.08em; }
+    .chart-tile canvas { width:100% !important; }
+
+    /* SUN ARC */
+    .sun-tile { grid-column: span 2; }
+    @media(max-width:1100px){ .sun-tile{ grid-column:span 1; } }
+    .sun-row { display:flex; align-items:center; gap:16px; }
+    .sun-time { font-family:var(--font-body); font-size:0.82rem; color:var(--text-muted); text-align:center; }
+    .sun-time strong { display:block; font-size:1rem; color:var(--text-primary); }
+  </style>
+</head>
+<body data-weather="clear">
+<canvas id="particles"></canvas>
+<div id="loader">
+  <div class="loader-icon">Æ</div>
+  <div class="loader-text">Loading Forecast</div>
+  <div class="loader-prog"><div class="loader-prog-bar" id="loader-bar"></div></div>
+</div>
+<nav id="nav">
+  <div class="nav-left">
+    <a href="index.html" class="brand"><div class="brand-mark">Æ</div><span class="brand-name">AETHER</span></a>
+    <ul class="nav-links">
+      <li><a href="index.html">Home</a></li>
+      <li><a href="forecast.html" class="active">Forecast</a></li>
+      <li><a href="world.html">World</a></li>
+      <li><a href="explore.html">Explore</a></li>
+      <li><a href="alerts.html">Alerts</a></li>
+    </ul>
+  </div>
+  <div class="nav-right">
+    <div class="search-bar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input id="search-input" type="text" placeholder="Search city…" autocomplete="off" />
+      <div id="search-dropdown"></div>
+    </div>
+    <button class="icon-btn mic-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></button>
+    <div class="unit-pill"><button id="unit-c" class="active">°C</button><button id="unit-f">°F</button></div>
+  </div>
+</nav>
+
+<div class="page">
+  <div class="container">
+
+    <!-- HEADER -->
+    <div class="forecast-hero">
+      <div class="forecast-hero-inner">
+        <div>
+          <div class="section-label">Extended Outlook</div>
+          <div class="fh-loc" id="fh-loc">New Delhi, India</div>
+          <div class="fh-temp" id="fh-temp">29<span>°</span></div>
+          <div class="fh-cond" id="fh-cond">☀️ Clear Sky · <span id="fh-feels"></span></div>
+        </div>
+        <div class="fh-right">
+          <div class="fh-chip"><div class="fh-chip-label">Sunrise</div><div class="fh-chip-val" id="fh-sunrise">--:--</div></div>
+          <div class="fh-chip"><div class="fh-chip-label">Sunset</div><div class="fh-chip-val" id="fh-sunset">--:--</div></div>
+          <div class="fh-chip"><div class="fh-chip-label">Moon</div><div class="fh-chip-val">🌖</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 7-DAY -->
+    <section class="section">
+      <div class="section-label">Weekly</div>
+      <div class="section-title">7-Day <em>Forecast</em></div>
+      <div class="forecast-grid" id="forecast-grid" style="margin-top:28px"></div>
+    </section>
+
+    <!-- ANALYTICS METRICS -->
+    <section class="section">
+      <div class="section-label">Analytics</div>
+      <div class="section-title">Detailed <em>Conditions</em></div>
+      <div class="metrics-grid" id="metrics-grid" style="margin-top:28px"></div>
+    </section>
+
+    <!-- CHARTS -->
+    <section class="section">
+      <div class="section-label">Trends</div>
+      <div class="section-title">Weather <em>Intelligence</em></div>
+      <div class="charts-grid" style="margin-top:28px">
+        <div class="chart-tile">
+          <h4>Temperature Trend (7d)</h4>
+          <canvas id="chart-temp" height="160"></canvas>
+        </div>
+        <div class="chart-tile">
+          <h4>Precipitation Chance (%)</h4>
+          <canvas id="chart-rain" height="160"></canvas>
+        </div>
+        <div class="chart-tile">
+          <h4>Air Quality Index</h4>
+          <canvas id="chart-aqi" height="160"></canvas>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<div id="ai-bubble">
+  <div id="ai-panel">
+    <div class="ai-head"><div class="ai-avatar-sq">Æ</div><div class="ai-head-text"><div class="ai-head-name">AETHER AI</div><div class="ai-head-status">● Online</div></div><button class="ai-close" id="ai-close">✕</button></div>
+    <div class="ai-msgs" id="ai-msgs"></div>
+    <div class="ai-sugs"><button class="ai-sug" data-q="Will it rain tomorrow?">Rain tomorrow?</button><button class="ai-sug" data-q="Best city to travel?">Best travel?</button><button class="ai-sug" data-q="What to wear today?">Outfit today?</button></div>
+    <div class="ai-input-row"><input id="ai-input" type="text" placeholder="Ask about weather…" /><button class="ai-send-btn" id="ai-send-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button></div>
+  </div>
+  <button id="ai-toggle-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg></button>
+</div>
+
+<div id="voice-overlay" class="hidden">
+  <div class="voice-modal">
+    <div class="voice-mic-wrap"><div class="voice-ring"></div><div class="voice-ring"></div><div class="voice-mic-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></div></div>
+    <div class="voice-label" id="voice-status">Listening…</div>
+    <div class="voice-hint" id="voice-hint">Say a city name or weather question</div>
+    <div class="voice-wave"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <button class="btn btn-ghost" id="voice-close-btn" style="margin:0 auto">Close</button>
+  </div>
+</div>
+
+<script src="api.js"></script>
+<script src="shared.js"></script>
+<script>
+'use strict';
+const W_SEQS = ['clear','cloudy','rain','clear','storm','cloudy','clear'];
+const METRICS = [
+  { key:'hum',  icon:'💧', label:'Humidity',    unit:'%',    max:100, color:'#7EB8C9' },
+  { key:'uv',   icon:'☀️', label:'UV Index',    unit:'',     max:11,  color:'#E8C547' },
+  { key:'vis',  icon:'👁️', label:'Visibility',  unit:' km',  max:20,  color:'#7AAE8A' },
+  { key:'aqi',  icon:'🌫️', label:'Air Quality', unit:' AQI', max:300, color:'#D4584A' },
+  { key:'wind', icon:'💨', label:'Wind Speed',  unit:' km/h',max:60,  color:'#A07BC5' },
+  { key:'pressure',icon:'🌡️',label:'Pressure',  unit:' hPa', max:1040,color:'#C47B5E' },
+];
+
+function render() {
+  const cd = State.city;
+  document.body.setAttribute('data-weather', cd.weather);
+  $('fh-loc').textContent = cd.city + ', ' + cd.country;
+  $('fh-temp').innerHTML = tDisp(cd.temp) + '<span>°</span>';
+  $('fh-cond').innerHTML = WEATHER_ICON[cd.weather] + ' ' + WEATHER_NAME[cd.weather] + ' · <span id="fh-feels">Feels ' + tStr(cd.feels) + '</span>';
+  if ($('fh-sunrise')) $('fh-sunrise').textContent = cd.sunrise || '--:--';
+  if ($('fh-sunset'))  $('fh-sunset').textContent  = cd.sunset  || '--:--';
+
+  buildForecast(); buildMetrics(); buildCharts(); initReveal();
+}
+
+async function buildForecast() {
+  const cd = State.city;
+  const grid = $('forecast-grid');
+  grid.innerHTML = '<div style="padding:20px;color:var(--text-muted);font-size:0.85rem">Loading forecast…</div>';
+
+  // Try live forecast first
+  const liveDays = await fetchForecast(cd.city).catch(() => null);
+
+  grid.innerHTML = '';
+  const today = new Date();
+
+  if (liveDays && liveDays.length) {
+    liveDays.forEach((day, i) => {
+      const d = new Date(day.dt * 1000);
+      const dayStr = i===0?'Today':i===1?'Tomorrow':DAYS_FULL[d.getDay()].slice(0,3);
+      const card = document.createElement('div');
+      card.className = 'fc-card reveal' + (i===0?' today':'');
+      card.innerHTML = `
+        <div class="fc-day">${dayStr}</div>
+        <div class="fc-icon">${WEATHER_ICON[day.weather]}</div>
+        <div class="fc-hi">${tStr(day.hi)}</div>
+        <div class="fc-lo">${tStr(day.lo)}</div>
+        <div class="fc-bar"><div class="fc-bar-fill" style="width:${day.rain}%"></div></div>
+        <div class="fc-detail">💧 ${day.rain}% · 💨 ${day.wind} km/h</div>
+      `;
+      grid.appendChild(card);
+    });
+  } else {
+    // Simulated fallback
+    const W_SEQS = ['clear','cloudy','rain','clear','storm','cloudy','clear'];
+    for (let i=0; i<7; i++) {
+      const d = new Date(today); d.setDate(today.getDate()+i);
+      const w = W_SEQS[(W_SEQS.indexOf(cd.weather)+i) % W_SEQS.length];
+      const hi = cd.hi + randInt(-4,4), lo = cd.lo + randInt(-3,3);
+      const rain = w==='rain'?randInt(55,90):w==='storm'?randInt(80,100):randInt(3,28);
+      const card = document.createElement('div');
+      card.className = 'fc-card reveal' + (i===0?' today':'');
+      const dayStr = i===0?'Today':i===1?'Tomorrow':DAYS_FULL[d.getDay()].slice(0,3);
+      card.innerHTML = `<div class="fc-day">${dayStr}</div><div class="fc-icon">${WEATHER_ICON[w]}</div><div class="fc-hi">${tStr(hi)}</div><div class="fc-lo">${tStr(lo)}</div><div class="fc-bar"><div class="fc-bar-fill" style="width:${rain}%"></div></div><div class="fc-detail">💧 ${rain}% · 💨 ${cd.wind+randInt(-4,4)} km/h</div>`;
+      grid.appendChild(card);
+    }
+  }
+  initReveal();
+}
+
+function buildMetrics() {
+  const cd = State.city;
+  const grid = $('metrics-grid');
+  grid.innerHTML = '';
+  METRICS.forEach(m => {
+    const rawVal = cd[m.key] ?? 0;
+    const pct = Math.min((rawVal / m.max) * 100, 100);
+    const tile = document.createElement('div');
+    tile.className = 'metric-tile reveal';
+    tile.innerHTML = `<span class="mt-icon">${m.icon}</span><div class="mt-label">${m.label}</div><div class="mt-val">${rawVal}${m.unit}</div><div class="mt-bar"><div class="mt-bar-fill" style="width:${pct}%;background:${m.color}"></div></div>`;
+    grid.appendChild(tile);
+  });
+}
+
+function buildCharts() {
+  const cd = State.city;
+  const today = new Date();
+  const labels = Array.from({length:7},(_,i)=>{ const d=new Date(today);d.setDate(today.getDate()+i);return DAYS[d.getDay()]; });
+  drawLineChart($('chart-temp'), [
+    { data: Array.from({length:7},()=>tDisp(cd.hi+randInt(-4,4))), color:'#E8C547' },
+    { data: Array.from({length:7},()=>tDisp(cd.lo+randInt(-3,3))), color:'#7EB8C9' },
+  ], labels);
+  const rainBase = cd.weather==='rain'?65:cd.weather==='storm'?85:15;
+  drawBarChart($('chart-rain'), labels, Array.from({length:7},()=>clamp(rainBase+randInt(-20,20),0,100)), ['#7EB8C9','#7EB8C9','#7EB8C9','#7EB8C9','#7EB8C9','#7EB8C9','#7EB8C9']);
+  const aqiVals = Array.from({length:7},()=>clamp(cd.aqi+randInt(-25,25),0,300));
+  drawBarChart($('chart-aqi'), labels, aqiVals, aqiVals.map(v=>v<50?'#7AAE8A':v<100?'#E8C547':v<150?'#C47B5E':'#D4584A'));
+}
+
+window.onCityChange = render;
+window.onUnitChange = render;
+
+window.addEventListener('DOMContentLoaded', () => {
+  runLoader(async () => {
+    initSearch(); initUnits(); setNavActive(); initGeoBtn(); initAI(); initVoice();
+    await loadLiveCity(State.city?.city || CONFIG.DEFAULT_CITY || 'New Delhi',
+      (data) => { setLiveIndicator(data._live||false); render(); },
+      () => { render(); }
+    );
+    initParticles(State.city.weather);
+  });
+});
+</script>
+</body>
+</html>

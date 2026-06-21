@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AETHER — Explore & Compare</title>
+  <meta name="description" content="Travel weather recommendations, city comparison engine, and AI outfit advisor." />
+  <link rel="stylesheet" href="shared.css" />
+  <script src="config.js"></script>
+  <style>
+    /* COMPARE */
+    .compare-controls { display:flex;gap:10px;margin-bottom:24px;flex-wrap:wrap; }
+    .cmp-input { flex:1;min-width:200px;max-width:340px;background:var(--surface-1);border:1px solid var(--border);border-radius:var(--r-md);padding:10px 16px;color:var(--text-primary);font-family:var(--font-body);font-size:0.85rem;outline:none;transition:border-color 0.15s; }
+    .cmp-input:focus { border-color:var(--border-hover); }
+    .cmp-input::placeholder { color:var(--text-muted); }
+
+    .compare-cards { display:flex;gap:14px;flex-wrap:wrap;margin-bottom:28px; }
+    .cmp-card { flex:1;min-width:180px;background:var(--surface-1);border:1px solid var(--border);border-radius:var(--r-lg);padding:22px;position:relative;transition:all 0.2s; }
+    .cmp-card:hover { border-color:var(--border-hover);transform:translateY(-3px); }
+    .cmp-card-name { font-size:0.95rem;font-weight:700;margin-bottom:3px; }
+    .cmp-card-country { font-size:0.72rem;color:var(--text-muted);margin-bottom:14px; }
+    .cmp-card-temp { font-family:var(--font-display);font-size:2.4rem;font-weight:400;margin-bottom:6px; }
+    .cmp-card-cond { font-size:0.82rem;color:var(--text-secondary);margin-bottom:14px; }
+    .cmp-remove { position:absolute;top:12px;right:12px;background:none;border:1px solid var(--border);border-radius:var(--r-xs);width:22px;height:22px;font-size:0.7rem;cursor:pointer;color:var(--text-muted);display:flex;align-items:center;justify-content:center;transition:all 0.15s; }
+    .cmp-remove:hover { background:rgba(212,88,74,0.1);border-color:rgba(212,88,74,0.3);color:var(--red); }
+
+    /* TRAVEL */
+    .travel-filters { display:flex;gap:8px;margin-bottom:28px;flex-wrap:wrap; }
+    .tf { padding:7px 18px;border-radius:999px;border:1px solid var(--border);background:var(--surface-1);color:var(--text-muted);font-size:0.8rem;font-family:var(--font-body);cursor:pointer;transition:all 0.2s; }
+    .tf:hover,.tf.active { background:var(--surface-3);color:var(--text-primary);border-color:var(--border-hover); }
+    .tf.active { border-color:rgba(232,197,71,0.4);color:var(--gold);background:rgba(232,197,71,0.06); }
+
+    .travel-grid { display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:20px; }
+    .travel-card { background:var(--surface-1);border:1px solid var(--border);border-radius:var(--r-xl);overflow:hidden;cursor:default;transition:all 0.3s var(--spring); }
+    .travel-card:hover { transform:translateY(-6px);border-color:var(--border-hover);box-shadow:var(--shadow-lg); }
+    .tc-img { height:160px;display:flex;align-items:center;justify-content:center;font-size:5rem;background:var(--surface-2);position:relative;overflow:hidden; }
+    .tc-img::after { content:'';position:absolute;inset:0;background:linear-gradient(to bottom,transparent 50%,rgba(14,14,14,0.7)); }
+    .tc-score { position:absolute;bottom:12px;right:12px;z-index:1;background:rgba(14,14,14,0.8);border:1px solid rgba(232,197,71,0.4);border-radius:999px;padding:3px 10px;font-size:0.72rem;font-weight:700;color:var(--gold); }
+    .tc-body { padding:18px; }
+    .tc-name { font-size:1rem;font-weight:700;margin-bottom:3px; }
+    .tc-country { font-size:0.72rem;color:var(--text-muted);margin-bottom:10px; }
+    .tc-weather { display:flex;align-items:center;gap:8px;font-size:0.82rem;color:var(--text-secondary);margin-bottom:12px; }
+    .tc-tags { display:flex;gap:5px;flex-wrap:wrap; }
+    .tc-tag { padding:3px 9px;background:var(--surface-2);border:1px solid var(--border);border-radius:999px;font-size:0.68rem;color:var(--text-muted); }
+
+    /* OUTFIT */
+    .outfit-grid { display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px; }
+    .outfit-card { background:var(--surface-1);border:1px solid var(--border);border-radius:var(--r-lg);padding:24px;text-align:center;transition:all 0.25s var(--spring); }
+    .outfit-card:hover { transform:translateY(-5px);border-color:var(--border-hover);box-shadow:var(--shadow-md); }
+    .oc-emoji { font-size:2.8rem;display:block;margin-bottom:12px; }
+    .oc-name { font-size:0.92rem;font-weight:700;margin-bottom:6px; }
+    .oc-desc { font-size:0.75rem;color:var(--text-muted);line-height:1.55; }
+    .oc-score { margin-top:12px;display:inline-block;font-size:0.7rem;font-weight:700;color:var(--sage);letter-spacing:0.04em; }
+  </style>
+</head>
+<body data-weather="clear">
+<canvas id="particles"></canvas>
+<div id="loader"><div class="loader-icon">Æ</div><div class="loader-text">Loading Explorer</div><div class="loader-prog"><div class="loader-prog-bar" id="loader-bar"></div></div></div>
+<nav id="nav">
+  <div class="nav-left">
+    <a href="index.html" class="brand"><div class="brand-mark">Æ</div><span class="brand-name">AETHER</span></a>
+    <ul class="nav-links">
+      <li><a href="index.html">Home</a></li><li><a href="forecast.html">Forecast</a></li><li><a href="world.html">World</a></li><li><a href="explore.html" class="active">Explore</a></li><li><a href="alerts.html">Alerts</a></li>
+    </ul>
+  </div>
+  <div class="nav-right">
+    <div class="search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><input id="search-input" type="text" placeholder="Search city…" autocomplete="off" /><div id="search-dropdown"></div></div>
+    <button class="icon-btn mic-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></button>
+    <div class="unit-pill"><button id="unit-c" class="active">°C</button><button id="unit-f">°F</button></div>
+  </div>
+</nav>
+
+<div class="page">
+  <div class="container">
+
+    <!-- COMPARE -->
+    <section class="section">
+      <div class="section-label">Multi-City</div>
+      <div class="section-title">Compare <em>Cities</em></div>
+      <p class="section-sub" style="margin-bottom:28px">Side-by-side weather comparison for any cities worldwide.</p>
+      <div class="compare-controls">
+        <input class="cmp-input" id="cmp-input" type="text" placeholder="Type a city to add…" />
+        <button class="btn btn-gold" id="cmp-add">+ Add City</button>
+      </div>
+      <div class="compare-cards" id="compare-cards"></div>
+      <div class="card card-padded reveal">
+        <canvas id="compare-chart" height="180" style="width:100%"></canvas>
+      </div>
+    </section>
+
+    <hr class="divider" />
+
+    <!-- TRAVEL -->
+    <section class="section">
+      <div class="section-label">Destinations</div>
+      <div class="section-title">Travel <em>Intelligence</em></div>
+      <p class="section-sub" style="margin-bottom:24px">Curated destinations ranked by current weather suitability.</p>
+      <div class="travel-filters" id="travel-filters">
+        <button class="tf active" data-f="all">All</button>
+        <button class="tf" data-f="beach">🏖️ Beach</button>
+        <button class="tf" data-f="trek">🏔️ Trekking</button>
+        <button class="tf" data-f="snow">❄️ Snow</button>
+        <button class="tf" data-f="culture">🏛️ Culture</button>
+      </div>
+      <div class="travel-grid" id="travel-grid"></div>
+    </section>
+
+    <hr class="divider" />
+
+    <!-- OUTFIT -->
+    <section class="section">
+      <div class="section-label">Style AI</div>
+      <div class="section-title">What to <em>Wear?</em></div>
+      <p class="section-sub" style="margin-bottom:28px">AI-matched outfit recommendations for today's conditions in <span id="outfit-city">New Delhi</span>.</p>
+      <div class="outfit-grid" id="outfit-grid"></div>
+    </section>
+
+  </div>
+</div>
+
+<div id="ai-bubble">
+  <div id="ai-panel">
+    <div class="ai-head"><div class="ai-avatar-sq">Æ</div><div class="ai-head-text"><div class="ai-head-name">AETHER AI</div><div class="ai-head-status">● Online</div></div><button class="ai-close" id="ai-close">✕</button></div>
+    <div class="ai-msgs" id="ai-msgs"></div>
+    <div class="ai-sugs"><button class="ai-sug" data-q="Best city to travel this week?">Best travel city?</button><button class="ai-sug" data-q="What to wear today?">Outfit today?</button><button class="ai-sug" data-q="Trek conditions this weekend?">Trek conditions?</button></div>
+    <div class="ai-input-row"><input id="ai-input" type="text" placeholder="Ask about weather…" /><button class="ai-send-btn" id="ai-send-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button></div>
+  </div>
+  <button id="ai-toggle-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg></button>
+</div>
+<div id="voice-overlay" class="hidden"><div class="voice-modal"><div class="voice-mic-wrap"><div class="voice-ring"></div><div class="voice-ring"></div><div class="voice-mic-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></div></div><div class="voice-label" id="voice-status">Listening…</div><div class="voice-hint" id="voice-hint">Say a city name</div><div class="voice-wave"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><button class="btn btn-ghost" id="voice-close-btn" style="margin:0 auto">Close</button></div></div>
+
+<script src="api.js"></script>
+<script src="shared.js"></script>
+<script>
+'use strict';
+// ─── COMPARE ─────────────────
+let compareCities = CITIES.slice(1, 4); // Default: Mumbai, London, Tokyo
+const CMP_COLORS = ['#E8C547','#7EB8C9','#7AAE8A','#C47B5E','#A07BC5','#D4584A'];
+
+function renderCompare() {
+  const cards = $('compare-cards');
+  cards.innerHTML = compareCities.map((cd, i) => `
+    <div class="cmp-card reveal">
+      <button class="cmp-remove" onclick="removeCompare(${i})">✕</button>
+      <div class="cmp-card-name">${cd.city} ${cd.emoji}</div>
+      <div class="cmp-card-country">${cd.country}</div>
+      <div class="cmp-card-temp" style="color:${CMP_COLORS[i]}">${tDisp(cd.temp)}°</div>
+      <div class="cmp-card-cond">${WEATHER_ICON[cd.weather]} ${WEATHER_NAME[cd.weather]}</div>
+      <div>
+        ${[['💧 Humidity',cd.hum+'%'],['💨 Wind',cd.wind+' km/h'],['🌫️ AQI',cd.aqi],['☀️ UV',cd.uv]].map(([k,v])=>`<div class="stat-row"><span class="stat-key">${k}</span><span class="stat-val">${v}</span></div>`).join('')}
+      </div>
+    </div>
+  `).join('');
+  drawCompareChart();
+  initReveal();
+}
+
+window.removeCompare = (i) => { compareCities.splice(i,1); renderCompare(); };
+
+$('cmp-add').addEventListener('click', async () => {
+  const q = $('cmp-input').value.trim();
+  if (!q) return;
+  $('cmp-input').value = '';
+  // Try live fetch first
+  try {
+    const data = await fetchWeather(q);
+    if (!compareCities.find(c => c.city === data.city)) {
+      compareCities.push(data); renderCompare();
+    }
+  } catch {
+    const hit = CITIES.find(c => c.city.toLowerCase().includes(q.toLowerCase()));
+    if (hit && !compareCities.find(c => c.city === hit.city)) {
+      compareCities.push(hit); renderCompare();
+    }
+  }
+});
+$('cmp-input').addEventListener('keydown', e => { if(e.key==='Enter') $('cmp-add').click(); });
+
+function drawCompareChart() {
+  const canvas = $('compare-chart'); if(!canvas) return;
+  const labels = ['Temp','Humidity','Wind','UV×5','AQI/5'];
+  drawLineChart(canvas, compareCities.map((cd,i)=>({
+    data:[tDisp(cd.temp), cd.hum, cd.wind, cd.uv*5, cd.aqi/5],
+    color: CMP_COLORS[i]
+  })), compareCities.map(c=>c.city));
+}
+
+// ─── TRAVEL ──────────────────
+const DESTINATIONS = [
+  {name:'Maldives',country:'Indian Ocean',emoji:'🏝️',temp:28,w:'clear',tags:['beach','snorkeling','paradise'],type:'beach',score:97},
+  {name:'Goa',country:'India',emoji:'🌊',temp:30,w:'cloudy',tags:['beach','nightlife','culture'],type:'beach',score:91},
+  {name:'Manali',country:'India',emoji:'🏔️',temp:8,w:'clear',tags:['trek','mountains','scenic'],type:'trek',score:94},
+  {name:'Ladakh',country:'India',emoji:'🗻',temp:12,w:'clear',tags:['trek','altitude','adventure'],type:'trek',score:96},
+  {name:'Shimla',country:'India',emoji:'❄️',temp:5,w:'snow',tags:['snow','heritage','hills'],type:'snow',score:89},
+  {name:'Hokkaido',country:'Japan',emoji:'🌨️',temp:-4,w:'snow',tags:['snow','skiing','onsen'],type:'snow',score:94},
+  {name:'Kyoto',country:'Japan',emoji:'⛩️',temp:20,w:'clear',tags:['culture','temples','scenic'],type:'culture',score:93},
+  {name:'Rome',country:'Italy',emoji:'🏛️',temp:22,w:'clear',tags:['culture','history','food'],type:'culture',score:90},
+  {name:'Santorini',country:'Greece',emoji:'🌅',temp:24,w:'clear',tags:['beach','romantic','views'],type:'beach',score:95},
+  {name:'Swiss Alps',country:'Switzerland',emoji:'🎿',temp:-3,w:'snow',tags:['snow','skiing','alps'],type:'snow',score:98},
+  {name:'Bali',country:'Indonesia',emoji:'🌺',temp:29,w:'cloudy',tags:['beach','culture','spa'],type:'beach',score:92},
+  {name:'Everest Base',country:'Nepal',emoji:'🏔️',temp:2,w:'clear',tags:['trek','Everest','extreme'],type:'trek',score:87},
+];
+
+let activeFilter = 'all';
+function renderTravel() {
+  const filtered = activeFilter==='all' ? DESTINATIONS : DESTINATIONS.filter(d=>d.type===activeFilter);
+  $('travel-grid').innerHTML = filtered.map(d=>`
+    <div class="travel-card reveal">
+      <div class="tc-img">
+        ${d.emoji}
+        <div class="tc-score">${d.score}/100</div>
+      </div>
+      <div class="tc-body">
+        <div class="tc-name">${d.name}</div>
+        <div class="tc-country">📍 ${d.country}</div>
+        <div class="tc-weather">${WEATHER_ICON[d.w]} ${d.temp}°C · ${WEATHER_NAME[d.w]}</div>
+        <div class="tc-tags">${d.tags.map(t=>`<span class="tc-tag">${t}</span>`).join('')}</div>
+      </div>
+    </div>
+  `).join('');
+  initReveal();
+}
+
+document.querySelectorAll('.tf').forEach(btn=>{
+  btn.addEventListener('click',()=>{ document.querySelectorAll('.tf').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); activeFilter=btn.dataset.f; renderTravel(); });
+});
+
+// ─── OUTFIT ──────────────────
+const OUTFITS = {
+  clear: [{e:'👕',n:'Cotton T-Shirt',d:'Light breathable fabric for warm clear days',s:98},{e:'🕶️',n:'UV Sunglasses',d:'Protect eyes from direct sunlight',s:95},{e:'🧴',n:'Sunscreen SPF 50',d:'Essential UV protection — apply every 2h',s:100},{e:'🩳',n:'Shorts',d:'Stay cool and comfortable outdoors',s:92},{e:'💧',n:'Water Bottle',d:'Stay hydrated — aim for 3L today',s:100}],
+  cloudy:[{e:'👔',n:'Light Long Sleeve',d:'Comfortable for mild overcast days',s:88},{e:'🧥',n:'Light Jacket',d:'In case it gets breezy',s:76},{e:'👟',n:'Casual Sneakers',d:'Perfect for urban exploring',s:90}],
+  rain:  [{e:'☂️',n:'Umbrella',d:'Heavy rain forecast — must carry',s:100},{e:'🥾',n:'Waterproof Boots',d:'Keep feet dry in puddles',s:97},{e:'🧥',n:'Rain Jacket',d:'Windproof and waterproof outer layer',s:99},{e:'🎒',n:'Dry Bag Pack',d:'Protect electronics from moisture',s:88}],
+  storm: [{e:'🏠',n:'Stay Indoors',d:'Severe storm conditions — avoid travel',s:100},{e:'🔦',n:'Emergency Torch',d:'Power outages possible',s:95},{e:'📱',n:'Charge Devices',d:'Keep backup power ready',s:90}],
+  snow:  [{e:'🧥',n:'Down Jacket',d:'Heavy insulation rated to −15°C',s:100},{e:'🧤',n:'Thermal Gloves',d:'Essential for sub-zero temps',s:100},{e:'🧣',n:'Woollen Scarf',d:'Keep face and neck warm',s:98},{e:'🥾',n:'Snow Boots',d:'Anti-slip insulated grip',s:100},{e:'🧢',n:'Thermal Beanie',d:'Retain body heat effectively',s:95}],
+  fog:   [{e:'🔦',n:'Reflective Gear',d:'Stay visible in low visibility fog',s:95},{e:'😷',n:'N95 Mask',d:'Fog can carry air pollutants',s:88},{e:'🧥',n:'Light Hoodie',d:'Cool and damp conditions',s:82}],
+};
+
+function renderOutfit() {
+  const cd = State.city;
+  if($('outfit-city')) $('outfit-city').textContent = cd.city;
+  const items = OUTFITS[cd.weather] || OUTFITS.clear;
+  $('outfit-grid').innerHTML = items.map(o=>`
+    <div class="outfit-card reveal">
+      <span class="oc-emoji">${o.e}</span>
+      <div class="oc-name">${o.n}</div>
+      <div class="oc-desc">${o.d}</div>
+      <div class="oc-score">✓ ${o.s}% match</div>
+    </div>
+  `).join('');
+  initReveal();
+}
+
+window.onCityChange = () => { renderCompare(); renderOutfit(); };
+window.onUnitChange = () => { renderCompare(); };
+
+window.addEventListener('DOMContentLoaded', () => {
+  runLoader(async () => {
+    initSearch(); initUnits(); setNavActive(); initGeoBtn(); initAI(); initVoice();
+    await loadLiveCity(State.city?.city || CONFIG.DEFAULT_CITY || 'New Delhi',
+      (data) => { setLiveIndicator(data._live||false); renderCompare(); renderOutfit(); },
+      () => { renderCompare(); renderOutfit(); }
+    );
+    initParticles(State.city.weather); renderTravel();
+  });
+});
+</script>
+</body>
+</html>

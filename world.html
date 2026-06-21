@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AETHER — World Map</title>
+  <meta name="description" content="Interactive 3D Earth globe and live weather radar — visualize weather patterns worldwide." />
+  <link rel="stylesheet" href="shared.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="config.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    .world-layout { display:grid; grid-template-columns:1fr 1fr; gap:20px; padding:32px 0; min-height:calc(100vh - var(--nav-h) - 80px); }
+    @media(max-width:900px){ .world-layout{ grid-template-columns:1fr; } }
+
+    .world-panel { background:var(--surface-1); border:1px solid var(--border); border-radius:var(--r-xl); overflow:hidden; display:flex; flex-direction:column; position:relative; transition: border-color 0.25s, box-shadow 0.25s; }
+    .world-panel:hover { border-color: var(--border-hover); box-shadow: var(--shadow-md); }
+    .wp-header { padding:18px 22px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; z-index: 2; }
+    .wp-title { font-size:0.9rem; font-weight:600; }
+    .wp-tabs { display:flex; gap:4px; }
+    .wp-tab { padding:5px 14px; border-radius:var(--r-sm); border:1px solid var(--border); background:none; font-size:0.75rem; font-family:var(--font-body); color:var(--text-muted); cursor:pointer; transition:all 0.15s; }
+    .wp-tab:hover { background:var(--surface-2); color:var(--text-primary); }
+    .wp-tab.active { background:var(--surface-3); color:var(--text-primary); border-color:var(--border-hover); }
+
+    /* GLOBE */
+    #globe-wrap { flex:1; position:relative; min-height:450px; cursor:grab; overflow:hidden; }
+    #globe-wrap:active { cursor:grabbing; }
+    #globe-canvas { width:100% !important; height:100% !important; display:block; }
+    .globe-ctrls { display:flex; align-items:center; gap:8px; padding:12px 22px; border-top:1px solid var(--border); z-index: 2; }
+    .globe-btn { width:30px;height:30px;border-radius:var(--r-xs);border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s; }
+    .globe-btn:hover { background:var(--surface-3);border-color:var(--border-hover); }
+    .globe-hint { margin-left:auto;font-size:0.68rem;color:var(--text-muted); }
+
+    .globe-loader {
+      position: absolute;
+      inset: 0;
+      background: var(--surface-1);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      transition: opacity 0.4s var(--ease);
+      backdrop-filter: blur(8px);
+    }
+
+    /* RADAR */
+    #radar-wrap { flex:1; position:relative; min-height:450px; background: #0b0b0b; }
+    #radar-map { width:100%; height:100%; min-height:450px; background:var(--base); font-family:var(--font-body); z-index: 1; }
+    .radar-legend { position:absolute;bottom:14px;right:14px;background:rgba(14,14,14,0.88);border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 14px;display:flex;flex-direction:column;gap:5px;z-index:1000;pointer-events:none;backdrop-filter:blur(10px);box-shadow:var(--shadow-sm); }
+    .rl-row { display:flex;align-items:center;gap:8px;font-size:0.72rem;color:var(--text-secondary); }
+    .rl-dot { width:8px;height:8px;border-radius:50%;flex-shrink:0; }
+
+    /* Custom Leaflet Controls */
+    .leaflet-bar { border: 1px solid var(--border) !important; box-shadow: var(--shadow-md) !important; border-radius: var(--r-xs) !important; overflow: hidden; }
+    .leaflet-bar a { background: var(--surface-2) !important; color: var(--text-primary) !important; border-bottom: 1px solid var(--border) !important; transition: background 0.15s; }
+    .leaflet-bar a:hover { background: var(--surface-3) !important; color: var(--gold) !important; }
+
+    /* CITY STRIP */
+    .city-strip { display:flex; gap:12px; overflow-x:auto; padding:20px 22px; border-top:1px solid var(--border); scrollbar-width:none; }
+    .city-strip::-webkit-scrollbar { display:none; }
+    .city-pin { flex-shrink:0;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-md);padding:12px 16px;cursor:pointer;transition:all 0.2s;min-width:120px;text-align:center; }
+    .city-pin:hover { border-color:rgba(232,197,71,0.4);background:var(--surface-3); }
+    .city-pin.active { border-color:rgba(232,197,71,0.5);background:rgba(232,197,71,0.07); }
+    .cp-name { font-size:0.8rem;font-weight:600;margin-bottom:4px; }
+    .cp-temp { font-size:1.1rem;font-weight:700;color:var(--gold); }
+    .cp-cond { font-size:0.7rem;color:var(--text-muted); }
+  </style>
+</head>
+<body data-weather="clear">
+<canvas id="particles"></canvas>
+<div id="loader"><div class="loader-icon">Æ</div><div class="loader-text">Loading World Map</div><div class="loader-prog"><div class="loader-prog-bar" id="loader-bar"></div></div></div>
+
+<nav id="nav">
+  <div class="nav-left">
+    <a href="index.html" class="brand"><div class="brand-mark">Æ</div><span class="brand-name">AETHER</span></a>
+    <ul class="nav-links">
+      <li><a href="index.html">Home</a></li><li><a href="forecast.html">Forecast</a></li><li><a href="world.html" class="active">World</a></li><li><a href="explore.html">Explore</a></li><li><a href="alerts.html">Alerts</a></li>
+    </ul>
+  </div>
+  <div class="nav-right">
+    <div class="search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><input id="search-input" type="text" placeholder="Search city…" autocomplete="off" /><div id="search-dropdown"></div></div>
+    <button class="icon-btn mic-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></button>
+    <div class="unit-pill"><button id="unit-c" class="active">°C</button><button id="unit-f">°F</button></div>
+  </div>
+</nav>
+
+<div class="page">
+  <div class="container">
+    <div style="padding:32px 0 20px">
+      <div class="section-label">Interactive</div>
+      <div class="section-title">World <em>Weather Map</em></div>
+    </div>
+
+    <div class="world-layout">
+      <!-- GLOBE -->
+      <div class="world-panel">
+        <div class="wp-header">
+          <span class="wp-title">🌍 3D Earth</span>
+          <div class="wp-tabs" id="globe-tabs">
+            <button class="wp-tab active" data-globe-mode="real">Satellite</button>
+            <button class="wp-tab" data-globe-mode="radar">Radar Mode</button>
+          </div>
+        </div>
+        <div id="globe-wrap">
+          <div id="globe-loader" class="globe-loader">
+            <div style="width:36px;height:36px;border:3px solid var(--gold);border-top-color:transparent;border-radius:50%;animation:spin 1s linear infinite;"></div>
+            <div style="font-size:0.75rem;margin-top:12px;color:var(--text-secondary);letter-spacing:0.05em;">Laying out 3D Earth...</div>
+          </div>
+          <canvas id="globe-canvas"></canvas>
+        </div>
+        <div class="globe-ctrls">
+          <button class="globe-btn" id="g-in">+</button>
+          <button class="globe-btn" id="g-out">−</button>
+          <button class="globe-btn" id="g-reset" title="Reset">⟳</button>
+          <span class="globe-hint">Drag to rotate · Scroll to zoom</span>
+        </div>
+        <div class="city-strip" id="city-strip"></div>
+      </div>
+
+      <!-- RADAR -->
+      <div class="world-panel">
+        <div class="wp-header">
+          <span class="wp-title">📡 Live Radar Map</span>
+          <div class="wp-tabs" id="radar-tabs">
+            <button class="wp-tab active" data-radar="rain">Rain</button>
+            <button class="wp-tab" data-radar="wind">Wind</button>
+            <button class="wp-tab" data-radar="temp">Temp</button>
+            <button class="wp-tab" data-radar="clouds">Clouds</button>
+          </div>
+        </div>
+        <div id="radar-wrap">
+          <div id="radar-map"></div>
+          <div class="radar-legend" id="radar-legend"></div>
+        </div>
+        <div style="padding:14px 22px;border-top:1px solid var(--border);z-index:2;background:var(--surface-1);">
+          <div style="font-size:0.75rem;color:var(--text-muted)">Radar updates every 6 minutes · Click map coordinate to analyze weather</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="ai-bubble">
+  <div id="ai-panel">
+    <div class="ai-head"><div class="ai-avatar-sq">Æ</div><div class="ai-head-text"><div class="ai-head-name">AETHER AI</div><div class="ai-head-status">● Online</div></div><button class="ai-close" id="ai-close">✕</button></div>
+    <div class="ai-msgs" id="ai-msgs"></div>
+    <div class="ai-sugs"><button class="ai-sug" data-q="Will it rain tomorrow?">Rain tomorrow?</button><button class="ai-sug" data-q="Best city to travel?">Best travel?</button></div>
+    <div class="ai-input-row"><input id="ai-input" type="text" placeholder="Ask about weather…" /><button class="ai-send-btn" id="ai-send-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button></div>
+  </div>
+  <button id="ai-toggle-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg></button>
+</div>
+
+<div id="voice-overlay" class="hidden">
+  <div class="voice-modal">
+    <div class="voice-mic-wrap"><div class="voice-ring"></div><div class="voice-ring"></div><div class="voice-mic-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></div></div>
+    <div class="voice-label" id="voice-status">Listening…</div>
+    <div class="voice-hint" id="voice-hint">Say a city name</div>
+    <div class="voice-wave"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <button class="btn btn-ghost" id="voice-close-btn" style="margin:0 auto">Close</button>
+  </div>
+</div>
+
+<!-- STYLESHEET KEYWORDS ANIMATION KEYFRAMES -->
+<style>
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+<script src="api.js"></script>
+<script src="shared.js"></script>
+<script>
+'use strict';
+
+// ─── GLOBE STATE ───────────────────
+let scene, cam, renderer, globe, clouds, atmosphere;
+let globeH = 0, globeV = 0, targetGlobeH = 0, targetGlobeV = 0, globeDrag = false, globeLX = 0, globeLY = 0;
+let pinsGroup, raycaster, mouse, tooltip;
+let activeGlobeMode = 'real'; // 'real' or 'radar'
+
+// ─── RADAR STATE ───────────────────
+let map, mapLayerGroup, activeRadar = 'rain', radarInterval;
+
+// ─── GEOCONVERSION UTILITY ─────────
+function latLonToVector3(lat, lon, radius) {
+  const phi = (90 - lat) * (Math.PI / 180);
+  const theta = (lon + 180) * (Math.PI / 180);
+  const x = -(radius * Math.sin(phi) * Math.sin(theta));
+  const y = radius * Math.cos(phi);
+  const z = radius * Math.sin(phi) * Math.cos(theta);
+  return new THREE.Vector3(x, y, z);
+}
+
+// ─── 3D GLOBE INITIALIZATION ───────
+function initGlobe() {
+  const wrap = $('globe-wrap');
+  const canvas = $('globe-canvas');
+  if (!wrap || !canvas || !window.THREE) return;
+
+  const W = wrap.clientWidth, H = wrap.clientHeight || 450;
+  scene = new THREE.Scene();
+  cam = new THREE.PerspectiveCamera(40, W / H, 0.1, 1000);
+  cam.position.z = 2.4;
+
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setSize(W, H);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setClearColor(0, 0);
+
+  // Setup texture loader & loading spinner
+  const loader = new THREE.TextureLoader();
+  loader.crossOrigin = 'anonymous';
+
+  const texUrls = {
+    earth: 'https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg',
+    bump: 'https://unpkg.com/three-globe/example/img/earth-topology.png',
+    specular: 'https://unpkg.com/three-globe/example/img/earth-water.png',
+    clouds: 'https://unpkg.com/three-globe/example/img/earth-clouds.png'
+  };
+
+  let loadedCount = 0;
+  function registerTexLoad() {
+    loadedCount++;
+    if (loadedCount >= 4) {
+      const gl = $('globe-loader');
+      if (gl) {
+        gl.style.opacity = '0';
+        setTimeout(() => gl.style.display = 'none', 400);
+      }
+    }
+  }
+
+  function handleTexError(url, fallbackVal) {
+    console.warn(`Texture load failed: ${url}, falling back.`);
+    registerTexLoad();
+    return fallbackVal;
+  }
+
+  // Load Earth textures
+  const earthTex = loader.load(texUrls.earth, registerTexLoad, undefined, () => handleTexError(texUrls.earth, buildEarthTex()));
+  const bumpTex = loader.load(texUrls.bump, registerTexLoad, undefined, () => handleTexError(texUrls.bump, buildEmptyTex()));
+  const specularTex = loader.load(texUrls.specular, registerTexLoad, undefined, () => handleTexError(texUrls.specular, buildEmptyTex()));
+  const cloudTex = loader.load(texUrls.clouds, registerTexLoad, undefined, () => handleTexError(texUrls.clouds, buildCloudTex()));
+
+  // Earth base mesh
+  const geo = new THREE.SphereGeometry(1, 64, 64);
+  const mat = new THREE.MeshPhongMaterial({
+    map: earthTex,
+    bumpMap: bumpTex,
+    bumpScale: 0.04,
+    specularMap: specularTex,
+    specular: new THREE.Color(0x333333),
+    shininess: 25,
+    emissive: 0x030814,
+    emissiveIntensity: 0.25
+  });
+  globe = new THREE.Mesh(geo, mat);
+  scene.add(globe);
+
+  // Clouds layer
+  const cGeo = new THREE.SphereGeometry(1.015, 48, 48);
+  const cMat = new THREE.MeshPhongMaterial({
+    map: cloudTex,
+    transparent: true,
+    opacity: 0.35,
+    blending: THREE.NormalBlending
+  });
+  clouds = new THREE.Mesh(cGeo, cMat);
+  scene.add(clouds);
+
+  // Custom atmosphere shader mesh (NASA blue rim halo glow)
+  const atmosMat = new THREE.ShaderMaterial({
+    vertexShader: `
+      varying vec3 vNormal;
+      void main() {
+        vNormal = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vNormal;
+      void main() {
+        float intensity = pow(0.62 - dot(vNormal, vec3(0, 0, 1.0)), 2.2);
+        gl_FragColor = vec4(0.35, 0.65, 1.0, 1.0) * intensity;
+      }
+    `,
+    blending: THREE.AdditiveBlending,
+    side: THREE.BackSide,
+    transparent: true
+  });
+  atmosphere = new THREE.Mesh(new THREE.SphereGeometry(1.15, 32, 32), atmosMat);
+  scene.add(atmosphere);
+
+  // Lights
+  scene.add(new THREE.AmbientLight(0x282c3f, 1.2));
+  const sun = new THREE.DirectionalLight(0xfff8ee, 2.5);
+  sun.position.set(5, 3, 5);
+  scene.add(sun);
+
+  const backLight = new THREE.DirectionalLight(0x203550, 0.6);
+  backLight.position.set(-5, -2, -2);
+  scene.add(backLight);
+
+  // City pins/markers
+  pinsGroup = new THREE.Group();
+  scene.add(pinsGroup);
+  rebuildCityPins();
+
+  // Raycaster & Mouse setup
+  raycaster = new THREE.Raycaster();
+  mouse = new THREE.Vector2();
+
+  // Tooltip
+  tooltip = $('globe-tooltip');
+  if (!tooltip) {
+    tooltip = document.createElement('div');
+    tooltip.id = 'globe-tooltip';
+    tooltip.style.cssText = 'position:absolute;background:rgba(22,22,22,0.9);backdrop-filter:blur(10px);border:1px solid var(--border-hover);border-radius:var(--r-sm);padding:8px 12px;font-size:0.75rem;pointer-events:none;z-index:100;opacity:0;transition:opacity 0.2s;color:var(--text-primary);box-shadow:var(--shadow-md);';
+    wrap.appendChild(tooltip);
+  }
+
+  // Interactive events
+  canvas.addEventListener('mousedown', e => {
+    globeDrag = true;
+    globeLX = e.clientX;
+    globeLY = e.clientY;
+  });
+  addEventListener('mousemove', e => {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+    // Handle drag rotation
+    if (globeDrag) {
+      globeH += (e.clientX - globeLX) * 0.005;
+      globeV += (e.clientY - globeLY) * 0.003;
+      globeLX = e.clientX;
+      globeLY = e.clientY;
+      targetGlobeH = globeH;
+      targetGlobeV = globeV;
+    } else {
+      // Raycaster city markers collision detection
+      raycaster.setFromCamera(mouse, cam);
+      const intersects = raycaster.intersectObjects(pinsGroup.children);
+      if (intersects.length > 0) {
+        const city = intersects[0].object.userData.city;
+        intersects[0].object.material.color.setHex(0xffffff);
+        canvas.style.cursor = 'pointer';
+
+        // Project coordinate to 2D
+        const p3d = intersects[0].object.position.clone();
+        p3d.project(cam);
+        const sx = (p3d.x * 0.5 + 0.5) * rect.width;
+        const sy = (-(p3d.y) * 0.5 + 0.5) * rect.height;
+
+        tooltip.innerHTML = `
+          <div style="font-weight:700;">${city.city} ${city.emoji}</div>
+          <div style="color:var(--gold);margin-top:2px;font-weight:600;">${tDisp(city.temp)}° · ${WEATHER_ICON[city.weather]}</div>
+          <div style="color:var(--text-secondary);font-size:0.65rem;margin-top:2px;">AQI: ${city.aqi} · Wind: ${city.wind} km/h</div>
+        `;
+        tooltip.style.left = `${sx + 15}px`;
+        tooltip.style.top = `${sy - 15}px`;
+        tooltip.style.opacity = '1';
+      } else {
+        pinsGroup.children.forEach(p => {
+          const isActive = p.userData.city.city === State.city.city;
+          p.material.color.setHex(isActive ? 0x00bfff : 0xe8c547);
+        });
+        canvas.style.cursor = 'grab';
+        tooltip.style.opacity = '0';
+      }
+    }
+  });
+  addEventListener('mouseup', () => globeDrag = false);
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    cam.position.z = clamp(cam.position.z + e.deltaY * 0.002, 1.4, 4.5);
+  }, { passive: false });
+
+  canvas.addEventListener('click', e => {
+    raycaster.setFromCamera(mouse, cam);
+    const intersects = raycaster.intersectObjects(pinsGroup.children);
+    if (intersects.length > 0) {
+      const city = intersects[0].object.userData.city;
+      selectCity(city.city);
+    }
+  });
+
+  // Touch support
+  canvas.addEventListener('touchstart', e => {
+    globeDrag = true;
+    globeLX = e.touches[0].clientX;
+    globeLY = e.touches[0].clientY;
+  }, { passive: true });
+  canvas.addEventListener('touchmove', e => {
+    if (!globeDrag) return;
+    globeH += (e.touches[0].clientX - globeLX) * 0.005;
+    globeV += (e.touches[0].clientY - globeLY) * 0.003;
+    globeLX = e.touches[0].clientX;
+    globeLY = e.touches[0].clientY;
+    targetGlobeH = globeH;
+    targetGlobeV = globeV;
+  }, { passive: true });
+  canvas.addEventListener('touchend', () => globeDrag = false);
+
+  $('g-in').onclick = () => cam.position.z = Math.max(1.4, cam.position.z - 0.25);
+  $('g-out').onclick = () => cam.position.z = Math.min(4.5, cam.position.z + 0.25);
+  $('g-reset').onclick = () => { cam.position.z = 2.4; centerGlobeOnCity(State.city); };
+
+  // Globe tabs
+  document.querySelectorAll('[data-globe-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-globe-mode]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeGlobeMode = btn.dataset.globeMode;
+      if (activeGlobeMode === 'radar') {
+        mat.color.setHex(0x11223b);
+        mat.emissive.setHex(0x004c88);
+      } else {
+        mat.color.setHex(0xffffff);
+        mat.emissive.setHex(0x030814);
+      }
+    });
+  });
+
+  // Render loop
+  (function loop(){
+    requestAnimationFrame(loop);
+
+    // Dynamic resize
+    const w = wrap.clientWidth;
+    const h = wrap.clientHeight || 450;
+    if (w > 0 && h > 0) {
+      const dpr = renderer.getPixelRatio();
+      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+        cam.aspect = w / h;
+        cam.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+    }
+
+    if (globeDrag) {
+      globe.rotation.y = globeH;
+      globe.rotation.x = clamp(globeV, -0.8, 0.8);
+      targetGlobeH = globeH;
+      targetGlobeV = globeV;
+    } else {
+      // Smooth interpolation to target
+      globeH += (targetGlobeH - globeH) * 0.08;
+      globeV += (targetGlobeV - globeV) * 0.08;
+      
+      // Idle rotation when centering completes
+      if (Math.abs(targetGlobeH - globeH) < 0.005) {
+        targetGlobeH += 0.0006;
+      }
+
+      globe.rotation.y = globeH;
+      globe.rotation.x = clamp(globeV, -0.8, 0.8);
+    }
+
+    if (clouds) {
+      clouds.rotation.y = globe.rotation.y * 1.012;
+      clouds.rotation.x = globe.rotation.x;
+    }
+
+    pinsGroup.rotation.y = globe.rotation.y;
+    pinsGroup.rotation.x = globe.rotation.x;
+
+    renderer.render(scene, cam);
+  })();
+}
+
+function rebuildCityPins() {
+  if (!pinsGroup) return;
+  // Clear old pins
+  while (pinsGroup.children.length > 0) {
+    pinsGroup.remove(pinsGroup.children[0]);
+  }
+  CITIES.forEach(c => {
+    const pos = latLonToVector3(c.lat, c.lon, 1.015);
+    const pinGeo = new THREE.SphereGeometry(0.015, 12, 12);
+    const isActive = c.city === State.city.city;
+    const pinMat = new THREE.MeshBasicMaterial({ color: isActive ? 0x00bfff : 0xe8c547 });
+    const pinMesh = new THREE.Mesh(pinGeo, pinMat);
+    pinMesh.position.copy(pos);
+    pinMesh.userData = { city: c };
+    pinsGroup.add(pinMesh);
+  });
+}
+
+function centerGlobeOnCity(city) {
+  if (!city) return;
+  // Latitude maps to vertical rotation, longitude to horizontal rotation
+  const targetH = -(city.lon - 90) * (Math.PI / 180);
+  const targetV = (city.lat) * (Math.PI / 180);
+
+  targetGlobeH = targetH;
+  targetGlobeV = targetV;
+}
+
+// Fallbacks for offline texture loading
+function buildEarthTex() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const ctx = c.getContext('2d');
+  const og = ctx.createLinearGradient(0, 0, 0, 512); og.addColorStop(0, '#091c36'); og.addColorStop(0.5, '#0d2d5a'); og.addColorStop(1, '#051122');
+  ctx.fillStyle = og; ctx.fillRect(0, 0, 1024, 512);
+  ctx.fillStyle = '#1e3d23';
+  [[200, 90, 160, 90], [270, 200, 90, 70], [510, 75, 110, 95], [560, 150, 190, 105], [720, 75, 220, 120], [825, 220, 90, 65]].forEach(([x, y, w, h]) => {
+    ctx.beginPath(); ctx.ellipse(x, y, w, h, 0.1, 0, Math.PI * 2); ctx.fill();
+  });
+  return new THREE.CanvasTexture(c);
+}
+
+function buildCloudTex() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 40; i++) {
+    const x = Math.random() * 512, y = Math.random() * 256, r = 10 + Math.random() * 30;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0.35)'); g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, r * 2, r, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function buildEmptyTex() {
+  const c = document.createElement('canvas'); c.width = 16; c.height = 16;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 16, 16);
+  return new THREE.CanvasTexture(c);
+}
+
+// ─── WEATHER RADAR MAP (LEAFLET.JS) ───────────────────
+function initRadar() {
+  const container = $('radar-wrap');
+  if (!container) return;
+
+  // Insert map container if not present
+  let mapDiv = $('radar-map');
+  if (!mapDiv) {
+    mapDiv = document.createElement('div');
+    mapDiv.id = 'radar-map';
+    container.innerHTML = '';
+    container.appendChild(mapDiv);
+  }
+
+  // Clear map object if reinitializing
+  if (map) {
+    map.remove();
+    map = null;
+  }
+
+  // Initialize leaflet map centered on State.city
+  map = L.map('radar-map', {
+    zoomControl: false,
+    attributionControl: false
+  }).setView([State.city.lat, State.city.lon], 6);
+
+  // Dark-themed tiles
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 18
+  }).addTo(map);
+
+  L.control.zoom({ position: 'bottomleft' }).addTo(map);
+
+  mapLayerGroup = L.layerGroup().addTo(map);
+  updateRadarLayer(activeRadar);
+
+  // Bind tab buttons
+  document.querySelectorAll('[data-radar]').forEach(btn => {
+    // Clone node to drop old listeners
+    const newBtn = btn.cloneNode(true);
+    btn.parentNode.replaceChild(newBtn, btn);
+
+    newBtn.addEventListener('click', () => {
+      document.querySelectorAll('[data-radar]').forEach(b => b.classList.remove('active'));
+      newBtn.classList.add('active');
+      activeRadar = newBtn.dataset.radar;
+      updateRadarLayer(activeRadar);
+    });
+  });
+
+  // Map clicks geolocate and query coordinates weather
+  map.on('click', async e => {
+    const { lat, lng } = e.latlng;
+    showCityLoading(true);
+    try {
+      const data = await fetchWeatherByCoords(lat, lng);
+      if (data) {
+        State.city = data;
+        setLiveIndicator(data._live || false);
+        try { localStorage.setItem('aether_city', JSON.stringify(data)); } catch (err) {}
+        if (window.onCityChange) window.onCityChange(data);
+      }
+    } catch (err) {
+      console.error('Radar coordinate load failed:', err);
+    } finally {
+      showCityLoading(false);
+    }
+  });
+}
+
+async function fetchWeatherByCoords(lat, lon) {
+  const key = CONFIG.OPENWEATHER_KEY;
+  const isLive = key && key !== 'YOUR_OPENWEATHERMAP_API_KEY';
+  if (isLive) {
+    try {
+      const currentRes = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${key}&units=metric`);
+      if (currentRes.ok) {
+        const current = await currentRes.json();
+        const forecastRes = await fetch(`https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${key}&units=metric&cnt=8`);
+        const forecast = forecastRes.ok ? await forecastRes.json() : null;
+        const aqiRes = await fetch(`https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${key}`);
+        const aqiData = aqiRes.ok ? await aqiRes.json() : null;
+        const uvRes = await fetch(`https://api.openweathermap.org/data/2.5/uvi?lat=${lat}&lon=${lon}&appid=${key}`);
+        const uvData = uvRes.ok ? await uvRes.json() : null;
+        return normalizeWeather(current, forecast, aqiData, uvData);
+      }
+    } catch (err) {
+      console.warn('Coordinates OWM fetch failed, using fallback:', err);
+    }
+  }
+
+  // Dynamic fallback mock city for coordinates
+  const weathers = ['clear', 'cloudy', 'rain', 'storm'];
+  const weather = weathers[Math.floor(Math.random() * weathers.length)];
+  const temp = Math.round(Math.random() * 20 + 15);
+  return {
+    city: `Region (${lat.toFixed(2)}, ${lon.toFixed(2)})`,
+    country: 'Radar',
+    emoji: '📍',
+    weather,
+    temp,
+    feels: temp + randInt(-3, 3),
+    hi: temp + randInt(2, 6),
+    lo: temp - randInt(2, 6),
+    hum: Math.round(Math.random() * 40 + 45),
+    wind: Math.round(Math.random() * 15 + 8),
+    windDir: randInt(0, 360),
+    uv: randInt(1, 11),
+    vis: randInt(5, 16),
+    aqi: randInt(30, 180),
+    pressure: randInt(1005, 1020),
+    lat,
+    lon,
+    sunrise: '05:45',
+    sunset: '18:50',
+    desc: weather === 'clear' ? 'clear sky' : weather === 'cloudy' ? 'broken clouds' : weather === 'rain' ? 'moderate rain' : 'thunderstorm',
+    clouds: weather === 'clear' ? 5 : weather === 'cloudy' ? 60 : 90,
+    _live: false
+  };
+}
+
+function updateRadarLayer(type) {
+  if (!mapLayerGroup) return;
+  mapLayerGroup.clearLayers();
+
+  const key = CONFIG.OPENWEATHER_KEY;
+  const isLive = key && key !== 'YOUR_OPENWEATHERMAP_API_KEY';
+
+  const layerMap = {
+    rain: 'precipitation_new',
+    wind: 'wind_new',
+    temp: 'temp_new',
+    clouds: 'clouds_new'
+  };
+
+  const layerName = layerMap[type] || 'precipitation_new';
+
+  if (isLive) {
+    const owmLayer = L.tileLayer(
+      `https://tile.openweathermap.org/map/${layerName}/{z}/{x}/{y}.png?appid=${key}`,
+      {
+        maxZoom: 18,
+        opacity: 0.6
+      }
+    );
+    mapLayerGroup.addLayer(owmLayer);
+  }
+
+  // Inject pulsing radar storm system simulation cells
+  addRadarSweepSim(type);
+  updateLegend(type);
+}
+
+function addRadarSweepSim(type) {
+  if (radarInterval) clearInterval(radarInterval);
+
+  const center = [State.city.lat, State.city.lon];
+
+  const colorMap = {
+    rain: '#7eb8c9',
+    wind: '#7aae8a',
+    temp: '#d4584a',
+    clouds: '#c47b5e'
+  };
+  const color = colorMap[type] || '#7eb8c9';
+
+  // Primary storm cell circle
+  const cell1 = L.circle(center, {
+    color: color,
+    fillColor: color,
+    fillOpacity: 0.16,
+    weight: 1,
+    radius: 65000
+  }).addTo(mapLayerGroup);
+
+  // Secondary cloud/wind system circle offsetted slightly
+  const cell2 = L.circle([center[0] + 0.35, center[1] - 0.28], {
+    color: color,
+    fillColor: color,
+    fillOpacity: 0.1,
+    weight: 0.5,
+    radius: 40000
+  }).addTo(mapLayerGroup);
+
+  // Sweep animation
+  let pulse = 0;
+  radarInterval = setInterval(() => {
+    pulse += 1;
+    const r1 = 55000 + Math.sin(pulse * 0.08) * 20000;
+    const r2 = 30000 + Math.cos(pulse * 0.12) * 12000;
+    cell1.setRadius(r1);
+    cell2.setRadius(r2);
+    cell1.setStyle({ fillOpacity: 0.15 + 0.06 * Math.sin(pulse * 0.08) });
+  }, 90);
+}
+
+// ─── CITY STRIP RENDERING ──────────────────────────
+function buildCityStrip() {
+  const strip = $('city-strip');
+  if (!strip) return;
+  strip.innerHTML = '';
+  
+  CITIES.forEach(c => {
+    const isActive = State.city && c.city.toLowerCase() === State.city.city.toLowerCase();
+    
+    const pin = document.createElement('div');
+    pin.className = `city-pin${isActive ? ' active' : ''}`;
+    pin.onclick = () => selectCity(c.city);
+    
+    const displayTemp = isActive ? tStr(State.city.temp) : tStr(c.temp);
+    const displayWeather = isActive ? State.city.weather : c.weather;
+    const icon = WEATHER_ICON[displayWeather] || '☀️';
+    
+    pin.innerHTML = `
+      <div class="cp-name">${icon} ${c.city}</div>
+      <div class="cp-temp">${displayTemp}</div>
+      <div class="cp-cond">${isActive ? (State.city.desc || WEATHER_NAME[displayWeather]) : WEATHER_NAME[displayWeather]}</div>
+    `;
+    strip.appendChild(pin);
+  });
+}
+
+// ─── PANEL SYNCHRONIZATION ────────────────────────
+function syncPanels() {
+  const cd = State.city;
+  if (!cd) return;
+
+  // 1. Recenter map
+  if (map) {
+    map.setView([cd.lat, cd.lon], 6);
+    updateRadarLayer(activeRadar);
+  }
+
+  // 2. Rotate globe
+  centerGlobeOnCity(cd);
+  rebuildCityPins();
+
+  // 3. Highlight city strip
+  buildCityStrip();
+}
+
+window.onCityChange = syncPanels;
+window.onUnitChange = syncPanels;
+
+// ─── DOM READY INITIALIZATION ──────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  runLoader(async () => {
+    initSearch(); initUnits(); setNavActive(); initGeoBtn(); initAI(); initVoice();
+    
+    // Load city from saved state or default
+    await loadLiveCity(State.city?.city || CONFIG.DEFAULT_CITY || 'New Delhi',
+      (data) => { setLiveIndicator(data._live || false); buildCityStrip(); },
+      () => { buildCityStrip(); }
+    );
+
+    initParticles(State.city.weather);
+    initGlobe();
+    initRadar();
+    syncPanels();
+  });
+});
+</script>
+</body>
+</html>

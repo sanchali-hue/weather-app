@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AETHER — Alerts & News</title>
+  <meta name="description" content="Severe weather alerts, emergency warnings, and global weather news hub." />
+  <link rel="stylesheet" href="shared.css" />
+  <script src="config.js"></script>
+  <style>
+    /* ALERTS */
+    .alerts-list { display:flex;flex-direction:column;gap:12px; }
+    .alert-item { display:flex;align-items:flex-start;gap:18px;padding:20px 22px;border-radius:var(--r-lg);border:1px solid transparent;position:relative;overflow:hidden;transition:all 0.2s; }
+    .alert-item:hover { transform:translateX(3px); }
+    .alert-item.extreme { background:rgba(212,88,74,0.06);border-color:rgba(212,88,74,0.2); }
+    .alert-item.high    { background:rgba(196,123,94,0.06);border-color:rgba(196,123,94,0.2); }
+    .alert-item.moderate{ background:rgba(126,184,201,0.05);border-color:rgba(126,184,201,0.15); }
+    .ai-bar { position:absolute;left:0;top:0;bottom:0;width:3px; }
+    .extreme .ai-bar { background:var(--red); }
+    .high    .ai-bar { background:var(--amber); }
+    .moderate .ai-bar { background:var(--sky); }
+    .ai-icon { font-size:1.8rem;flex-shrink:0;line-height:1; }
+    .ai-body { flex:1; }
+    .ai-title { font-size:0.95rem;font-weight:700;margin-bottom:4px; }
+    .ai-desc  { font-size:0.82rem;color:var(--text-secondary);line-height:1.55;margin-bottom:6px; }
+    .ai-meta  { font-size:0.72rem;color:var(--text-muted); }
+    .ai-badge { flex-shrink:0;padding:5px 13px;border-radius:999px;font-size:0.68rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;border:1px solid; }
+    .extreme .ai-badge { color:var(--red);border-color:rgba(212,88,74,0.35);background:rgba(212,88,74,0.08); }
+    .high    .ai-badge { color:var(--amber);border-color:rgba(196,123,94,0.3);background:rgba(196,123,94,0.07); }
+    .moderate .ai-badge{ color:var(--sky);border-color:rgba(126,184,201,0.25);background:rgba(126,184,201,0.06); }
+
+    /* NEWS */
+    .news-grid { display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px; }
+    .news-card { background:var(--surface-1);border:1px solid var(--border);border-radius:var(--r-lg);padding:22px;cursor:default;transition:all 0.2s var(--ease);position:relative;overflow:hidden; }
+    .news-card:hover { transform:translateY(-4px);border-color:var(--border-hover);box-shadow:var(--shadow-md); }
+    .nc-tag { display:inline-block;margin-bottom:12px;padding:3px 10px;border-radius:999px;font-size:0.66rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;border:1px solid; }
+    .nc-tag.breaking { color:var(--red);  border-color:rgba(212,88,74,0.3);  background:rgba(212,88,74,0.07); }
+    .nc-tag.climate  { color:var(--sage); border-color:rgba(122,174,138,0.3);background:rgba(122,174,138,0.07); }
+    .nc-tag.disaster { color:var(--amber);border-color:rgba(196,123,94,0.3); background:rgba(196,123,94,0.07); }
+    .nc-tag.science  { color:var(--sky);  border-color:rgba(126,184,201,0.3);background:rgba(126,184,201,0.07); }
+    .nc-headline { font-size:0.98rem;font-weight:700;line-height:1.4;margin-bottom:10px; }
+    .nc-excerpt  { font-size:0.8rem;color:var(--text-muted);line-height:1.6;margin-bottom:14px; }
+    .nc-meta { display:flex;align-items:center;gap:8px;font-size:0.7rem;color:var(--text-muted); }
+    .nc-dot { width:3px;height:3px;background:var(--text-muted);border-radius:50%; }
+
+    /* ACTIVE ALERT TICKER */
+    .alert-ticker {
+      background:rgba(212,88,74,0.08);border:1px solid rgba(212,88,74,0.2);border-radius:var(--r-md);
+      padding:12px 20px;display:flex;align-items:center;gap:12px;margin-bottom:40px;overflow:hidden;
+    }
+    .at-icon { font-size:1.2rem;flex-shrink:0; }
+    .at-text { font-size:0.85rem;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+    .at-badge { flex-shrink:0;font-size:0.65rem;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(212,88,74,0.15);color:var(--red);border:1px solid rgba(212,88,74,0.3);text-transform:uppercase;letter-spacing:0.08em; }
+  </style>
+</head>
+<body data-weather="clear">
+<canvas id="particles"></canvas>
+<div id="loader"><div class="loader-icon">Æ</div><div class="loader-text">Loading Alerts</div><div class="loader-prog"><div class="loader-prog-bar" id="loader-bar"></div></div></div>
+<nav id="nav">
+  <div class="nav-left">
+    <a href="index.html" class="brand"><div class="brand-mark">Æ</div><span class="brand-name">AETHER</span></a>
+    <ul class="nav-links">
+      <li><a href="index.html">Home</a></li><li><a href="forecast.html">Forecast</a></li><li><a href="world.html">World</a></li><li><a href="explore.html">Explore</a></li><li><a href="alerts.html" class="active">Alerts</a></li>
+    </ul>
+  </div>
+  <div class="nav-right">
+    <div class="search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><input id="search-input" type="text" placeholder="Search city…" autocomplete="off" /><div id="search-dropdown"></div></div>
+    <button class="icon-btn mic-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></button>
+    <div class="unit-pill"><button id="unit-c" class="active">°C</button><button id="unit-f">°F</button></div>
+  </div>
+</nav>
+
+<div class="page">
+  <div class="container">
+    <div style="padding:40px 0 20px">
+      <div class="section-label">Emergency System</div>
+      <div class="section-title">Severe Weather <em>Alerts</em></div>
+    </div>
+
+    <!-- ACTIVE TICKER -->
+    <div class="alert-ticker">
+      <span class="at-icon">🚨</span>
+      <span class="at-text" id="ticker-text">Cyclone Warning — Bay of Bengal · Heatwave Advisory — North India · Flood Watch — Western Ghats · Air Quality Alert — Delhi NCR</span>
+      <span class="at-badge">Live</span>
+    </div>
+
+    <!-- ALERTS LIST -->
+    <div class="alerts-list" id="alerts-list" style="margin-bottom:64px"></div>
+
+    <hr class="divider" />
+
+    <!-- NEWS -->
+    <section class="section">
+      <div class="section-label">Global</div>
+      <div class="section-title">Weather <em>News Hub</em></div>
+      <div class="news-grid" id="news-grid" style="margin-top:28px"></div>
+    </section>
+
+  </div>
+</div>
+
+<div id="ai-bubble">
+  <div id="ai-panel">
+    <div class="ai-head"><div class="ai-avatar-sq">Æ</div><div class="ai-head-text"><div class="ai-head-name">AETHER AI</div><div class="ai-head-status">● Online</div></div><button class="ai-close" id="ai-close">✕</button></div>
+    <div class="ai-msgs" id="ai-msgs"></div>
+    <div class="ai-sugs"><button class="ai-sug" data-q="Will it rain tomorrow?">Rain tomorrow?</button><button class="ai-sug" data-q="Is air quality safe?">Air quality?</button><button class="ai-sug" data-q="Any severe weather nearby?">Severe weather?</button></div>
+    <div class="ai-input-row"><input id="ai-input" type="text" placeholder="Ask about weather…" /><button class="ai-send-btn" id="ai-send-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button></div>
+  </div>
+  <button id="ai-toggle-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg></button>
+</div>
+<div id="voice-overlay" class="hidden"><div class="voice-modal"><div class="voice-mic-wrap"><div class="voice-ring"></div><div class="voice-ring"></div><div class="voice-mic-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></div></div><div class="voice-label" id="voice-status">Listening…</div><div class="voice-hint" id="voice-hint">Say a city name</div><div class="voice-wave"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><button class="btn btn-ghost" id="voice-close-btn" style="margin:0 auto">Close</button></div></div>
+
+<script src="api.js"></script>
+<script src="shared.js"></script>
+<script>
+'use strict';
+const ALERTS = [
+  { sev:'extreme', icon:'🌀', title:'Cyclone Remal — Bay of Bengal', desc:'Category 4 tropical cyclone with sustained winds of 180 km/h. Expected landfall near Odisha coast within 36 hours. Coastal evacuations underway.', region:'Odisha & West Bengal Coasts', time:'5 min ago' },
+  { sev:'extreme', icon:'🌊', title:'Flash Flood Warning — Western Ghats', desc:'Heavy monsoon rainfall has caused rivers to breach banks in multiple districts. Avoid travel in low-lying areas and stay away from water bodies.', region:'Kerala, Karnataka', time:'22 min ago' },
+  { sev:'high',    icon:'🔥', title:'Heatwave Advisory — North India', desc:'Temperatures expected to exceed 46°C for the next 5 days. Avoid outdoor activity between 11 AM – 4 PM. Stay hydrated and seek cool shelter.', region:'Delhi, Rajasthan, UP, Haryana', time:'1 hr ago' },
+  { sev:'high',    icon:'😷', title:'Air Quality Alert — Delhi NCR', desc:'AQI has crossed 220 (Very Unhealthy). PM2.5 levels are dangerous. Wear N95 masks outdoors. Schools and outdoor sports cancelled.', region:'Delhi, Noida, Gurugram, Faridabad', time:'2 hr ago' },
+  { sev:'moderate',icon:'⛈️', title:'Thunderstorm Watch — Central India', desc:'Isolated severe thunderstorms with lightning, gusty winds and hail possible. Seek shelter indoors and stay away from open areas.', region:'Maharashtra, MP, Chhattisgarh', time:'3 hr ago' },
+  { sev:'moderate',icon:'🌫️', title:'Dense Fog Advisory — Northern Plains', desc:'Visibility below 50 metres in several districts early morning. Highways may experience traffic delays. Drive with fog lights and maintain safe distance.', region:'Punjab, Haryana, North UP', time:'4 hr ago' },
+];
+
+const NEWS = [
+  { tag:'breaking', headline:'Monster Cyclone Approaches Eastern Coastline at 180 km/h', excerpt:'Meteorologists warn of catastrophic storm surge expected within 36 hours. Mandatory evacuations issued for 2 million coastal residents.', source:'Weather Intel', time:'5 min ago' },
+  { tag:'climate',  headline:'Arctic Ice Sheet Hits Record Low This June', excerpt:'New satellite imagery confirms ice extent has shrunk to historically unprecedented levels, accelerating sea-level rise projections.', source:'Climate Monitor', time:'18 min ago' },
+  { tag:'disaster', headline:'Flash Floods Displace 40,000 in Central Europe', excerpt:'Rivers across Germany and Austria have burst their banks after 72 hours of intense rainfall — the worst floods in two decades.', source:'Global Disasters', time:'45 min ago' },
+  { tag:'science',  headline:'New AI Model Predicts Hurricanes 14 Days Earlier', excerpt:'NOAA scientists unveil a deep-learning breakthrough that extends hurricane prediction windows from 5 to 14 days with 93% accuracy.', source:'Science Today', time:'1 hr ago' },
+  { tag:'breaking', headline:'Power Grid Fails Across Nevada in Record Heatwave', excerpt:'Temperatures exceeding 54°C have crippled the regional power grid, leaving 3 million homes without electricity as demand peaks.', source:'Energy Crisis', time:'2 hr ago' },
+  { tag:'climate',  headline:'Great Barrier Reef Faces 4th Mass Bleaching Event', excerpt:'The fourth mass bleaching in seven years signals worsening ocean temperatures, putting Australia\'s iconic reef at existential risk.', source:'Ocean Watch', time:'3 hr ago' },
+  { tag:'science',  headline:'Atmospheric Rivers Explain California\'s Extreme Rainfall', excerpt:'New research maps how massive moisture corridors deliver an entire year\'s worth of rain to California in just three to five days.', source:'Earth Science', time:'5 hr ago' },
+  { tag:'disaster', headline:'Wildfire Season Begins Months Early in Southern Europe', excerpt:'Over 100,000 hectares already burned in Spain, Portugal, and Greece as record spring heat and prolonged drought conditions persist.', source:'Fire Alert', time:'6 hr ago' },
+  { tag:'climate',  headline:'India Met Dept: Monsoon 2026 to Be 15% Above Normal', excerpt:'IMD\'s long-range forecast predicts an unusually strong monsoon season, offering relief after two consecutive years of drought conditions.', source:'IMD Report', time:'8 hr ago' },
+];
+
+function render() {
+  // Alerts
+  $('alerts-list').innerHTML = ALERTS.map((a,i) => `
+    <div class="alert-item ${a.sev} reveal" style="animation-delay:${i*0.08}s">
+      <div class="ai-bar"></div>
+      <div class="ai-icon">${a.icon}</div>
+      <div class="ai-body">
+        <div class="ai-title">${a.title}</div>
+        <div class="ai-desc">${a.desc}</div>
+        <div class="ai-meta">📍 ${a.region} · ${a.time}</div>
+      </div>
+      <div class="ai-badge">${a.sev}</div>
+    </div>
+  `).join('');
+
+  // News
+  $('news-grid').innerHTML = NEWS.map(n => `
+    <div class="news-card reveal">
+      <span class="nc-tag ${n.tag}">${n.tag}</span>
+      <div class="nc-headline">${n.headline}</div>
+      <div class="nc-excerpt">${n.excerpt}</div>
+      <div class="nc-meta"><span>${n.source}</span><span class="nc-dot"></span><span>${n.time}</span></div>
+    </div>
+  `).join('');
+
+  initReveal();
+}
+
+// Animate ticker
+const ticker = $('ticker-text');
+if (ticker) {
+  let pos = 0;
+  setInterval(() => {
+    pos -= 1;
+    if (pos < -ticker.scrollWidth) pos = 0;
+    ticker.style.transform = `translateX(${pos}px)`;
+  }, 25);
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  runLoader(async () => {
+    initSearch(); initUnits(); setNavActive(); initGeoBtn(); initAI(); initVoice();
+    await loadLiveCity(State.city?.city || CONFIG.DEFAULT_CITY || 'New Delhi',
+      (data) => { setLiveIndicator(data._live||false); },
+      () => {}
+    );
+    initParticles(State.city.weather); render();
+  });
+});
+</script>
+</body>
+</html>
